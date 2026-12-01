@@ -33,12 +33,12 @@ jobs:
           - os: ubuntu-24.04-arm
             platform: linux-arm64
             sidecar_binary: sidecar/target/release/opencode-voice-transcribe
-          - os: macos-14
+          - os: macos-15-intel
             platform: darwin-x64
             cmake_args: -DCMAKE_OSX_ARCHITECTURES=x86_64
             rust_target: x86_64-apple-darwin
             sidecar_binary: sidecar/target/x86_64-apple-darwin/release/opencode-voice-transcribe
-          - os: macos-14
+          - os: macos-15
             platform: darwin-arm64
             cmake_args: -DCMAKE_OSX_ARCHITECTURES=arm64
             sidecar_binary: sidecar/target/release/opencode-voice-transcribe
