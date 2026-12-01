@@ -15,10 +15,10 @@ Before publishing:
 5. Run the **Engine Release** GitHub Actions workflow first. It builds both `whisper-cli` and the Rust `opencode-voice-transcribe` sidecar for every platform, then publishes:
 
 ```txt
-https://github.com/ihxnnxs/opencode-voice/releases/download/v0.1.0/registry.json
+https://github.com/ihxnnxs/opencode-voice/releases/download/engines-2026-12/registry.json
 ```
 
-6. Confirm the registry contains assets for the target release platforms.
+6. Confirm the registry contains assets for the target release platforms and the transcribe-cpp sidecar reports `Supports GigaAM-v4` in its help output. Do not publish the npm update before this registry exists.
 7. Run:
 
 ```bash

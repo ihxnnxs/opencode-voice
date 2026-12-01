@@ -23,7 +23,8 @@ Usage:
   opencode-voice engine remove <whisper.cpp|transcribe-cpp>
 
 Development install from this checkout:
-  opencode plugin <path-to-this-checkout>
+  OpenCode 2: add the checkout directory to cli.json's plugins array
+  OpenCode 1: opencode plugin <path-to-this-checkout>
 `);
 }
 
@@ -105,11 +106,16 @@ async function doctor() {
   const ffmpeg = recorderInstall?.resolvedBinary || resolveCommand("ffmpeg", recorderOptions);
   const arecord = resolveCommand("arecord", recorderOptions);
   const sox = resolveCommand("sox", recorderOptions);
+  const recordingsDir = getAudioDir();
+  const lastLog = fs.existsSync(recordingsDir)
+    ? fs.readdirSync(recordingsDir).filter((name) => /^voice-.*\.log$/.test(name)).sort().at(-1)
+    : undefined;
   const payload = {
     platform: `${process.platform}-${process.arch}`,
     cacheDir: getCacheDir(),
     modelsDir: getModelsDir(),
-    recordingsDir: getAudioDir(),
+    recordingsDir,
+    recorderLog: lastLog ? path.join(recordingsDir, lastLog) : null,
     engine,
     probe,
     sidecar,
@@ -142,6 +148,7 @@ async function doctor() {
         `Cache dir: ${payload.cacheDir}`,
         `Models dir: ${payload.modelsDir}`,
         `Recordings dir: ${payload.recordingsDir}`,
+        `Last recorder log: ${payload.recorderLog || "none"}`,
         `Engine source: ${engine.source}`,
         `Managed engine dir: ${engine.managedDir}`,
         `whisper-cli: ${engine.resolvedBinary || "missing"}`,
@@ -254,7 +261,7 @@ async function installCommand() {
   const pluginArgs = args.filter((arg) => arg !== "--no-engine");
   const spawnOptions = { stdio: "inherit" };
   if (process.platform === "win32") spawnOptions.shell = true;
-  const result = spawnSync("opencode", ["plugin", packageName(), ...pluginArgs], spawnOptions);
+  const result = spawnSync("opencode", isV2(spawnOptions) ? ["plugin", "add", packageName()] : ["plugin", packageName(), ...pluginArgs], spawnOptions);
   if (result.error) {
     console.error(`Failed to run opencode: ${result.error.message}`);
     process.exit(1);
@@ -280,12 +287,18 @@ function updateCommand() {
   const pluginArgs = args.filter((arg) => arg === "--global");
   const spawnOptions = { stdio: "inherit" };
   if (process.platform === "win32") spawnOptions.shell = true;
-  const result = spawnSync("opencode", ["plugin", packageName(), "--force", ...pluginArgs], spawnOptions);
+  const result = spawnSync("opencode", isV2(spawnOptions) ? ["plugin", "update", packageName()] : ["plugin", packageName(), "--force", ...pluginArgs], spawnOptions);
   if (result.error) {
     console.error(`Failed to run opencode: ${result.error.message}`);
     process.exit(1);
   }
   if ((result.status ?? 1) !== 0) process.exit(result.status ?? 1);
+}
+
+function isV2(spawnOptions) {
+  const result = spawnSync("opencode", ["--version"], { ...spawnOptions, stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" });
+  const match = result.stdout?.match(/\bv?(\d+)\.\d+\.\d+/);
+  return Number(match?.[1]) >= 2;
 }
 
 if (command === "install") await installCommand();

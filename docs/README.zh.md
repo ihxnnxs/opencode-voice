@@ -29,7 +29,7 @@
 通过 OpenCode 一条命令安装：
 
 ```bash
-opencode plugin @hxnnxs/opencode-voice
+opencode plugin add @hxnnxs/opencode-voice
 ```
 
 安装后重启 OpenCode。首次启动会自动下载 managed `whisper.cpp` engine 和你选择的模型。用户不需要手动安装 `whisper-cli`。
@@ -117,8 +117,8 @@ ctrl+r -> 停止、转写并插入文本
 该包采用 OpenCode community TUI 插件使用的公共结构。
 
 - npm package 导出 `./tui`
-- 本地开发可以在 `tui.json` 中使用绝对路径
-- 发布后使用 `opencode plugin @hxnnxs/opencode-voice` 安装
+- 本地开发可以在 `cli.json` (V2) 或 `tui.json` (V1) 中使用绝对路径
+- V2 使用 `opencode plugin add @hxnnxs/opencode-voice`，V1 使用 `opencode plugin @hxnnxs/opencode-voice`
 - runtime settings 存储在 OpenCode TUI plugin storage 中
 
 文件：

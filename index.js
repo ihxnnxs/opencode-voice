@@ -36,16 +36,15 @@ function readSettings(kv) {
 }
 
 function writeSetting(kv, name, value) {
-  kv.set(KV[name], value);
+  return kv.set(KV[name], value);
 }
 
-function migrateSettings(kv) {
+async function migrateSettings(kv) {
   // Early builds stored separate hold and toggle keys. Preserve the user's
   // explicit hold key first, otherwise retain the old toggle binding.
-  const holdHotkey = kv.get(KV.hotkey, undefined);
   if (!kv.get(KV.recordingHotkey, undefined)) {
     const configuredHotkey = String(kv.get(KV.hotkey, "")).trim();
-    kv.set(KV.recordingHotkey, configuredHotkey || kv.get(KV.toggleHotkey, DEFAULT_SETTINGS.recordingHotkey));
+    await kv.set(KV.recordingHotkey, configuredHotkey || kv.get(KV.toggleHotkey, DEFAULT_SETTINGS.recordingHotkey));
   }
 }
 
@@ -230,8 +229,13 @@ async function ensureEngineReady(ctx, settings, model = getModel(settings.model)
   const commandOptions = { ...ctx.options, downloadDir: settings.downloadDir };
   const current = getEngineStatus(engineId, ctx.options, settings);
   if (current.resolvedBinary) {
-    const probe = await probeEngine(engineId, current.resolvedBinary);
+    const probe = await probeEngine(engineId, current.resolvedBinary, {
+      requireUpdatedEngine: model.id ? Boolean(model.requiresUpdatedEngine) : true,
+    });
     if (probe.ok) return true;
+    if (model.requiresUpdatedEngine && ["option", "env"].includes(current.source)) {
+      throw new Error(`${probe.message}. Update the configured binary: ${current.resolvedBinary}`);
+    }
   }
 
   renderEngineInstallStatus(ctx, engineId, { state: "registry", downloaded: 0, total: 0, percent: 0, attempt: 1, attempts: 5 });
@@ -294,8 +298,8 @@ function showModelPicker(ctx, firstRun = false) {
       ],
       onSelect: async (option) => {
         if (option.value === "__skip") {
-          writeSetting(ctx.api.kv, "onboardingDone", true);
-          writeSetting(ctx.api.kv, "setupSkipped", true);
+          await writeSetting(ctx.api.kv, "onboardingDone", true);
+          await writeSetting(ctx.api.kv, "setupSkipped", true);
           ctx.api.ui.dialog.clear();
           toast(ctx.api, "Voice setup skipped. Use /voice-settings when ready.");
           return;
@@ -305,9 +309,9 @@ function showModelPicker(ctx, firstRun = false) {
         if (!model?.implemented) return;
 
         const nextSettings = { ...readSettings(ctx.api.kv), model: model.id };
-        writeSetting(ctx.api.kv, "model", model.id);
-        writeSetting(ctx.api.kv, "onboardingDone", true);
-        writeSetting(ctx.api.kv, "setupSkipped", false);
+        await writeSetting(ctx.api.kv, "model", model.id);
+        await writeSetting(ctx.api.kv, "onboardingDone", true);
+        await writeSetting(ctx.api.kv, "setupSkipped", false);
 
         try {
           await ensureEngineReady(ctx, nextSettings, model);
@@ -333,8 +337,8 @@ function showPrompt(ctx, input) {
       title: input.title,
       placeholder: input.placeholder,
       value: input.value,
-      onConfirm: (value) => {
-        input.onConfirm(value);
+      onConfirm: async (value) => {
+        return input.onConfirm(value);
       },
       onCancel: () => showSettings(ctx),
     }),
@@ -457,21 +461,21 @@ function showLanguagePicker(ctx) {
       title: "Voice language",
       current: settings.language,
       options,
-      onSelect: (option) => {
+      onSelect: async (option) => {
         if (option.value === "__custom") {
           showPrompt(ctx, {
             title: "Custom language code",
             placeholder: "ru, en, de, ...",
             value: settings.language === "auto" ? "" : settings.language,
-            onConfirm: (value) => {
-              writeSetting(ctx.api.kv, "language", value.trim() || "auto");
+            onConfirm: async (value) => {
+              await writeSetting(ctx.api.kv, "language", value.trim() || "auto");
               showSettings(ctx);
             },
           });
           return;
         }
 
-        writeSetting(ctx.api.kv, "language", option.value);
+        await writeSetting(ctx.api.kv, "language", option.value);
         showSettings(ctx);
       },
     }),
@@ -481,32 +485,32 @@ function showLanguagePicker(ctx) {
 function showMicrophonePicker(ctx) {
   const settings = readSettings(ctx.api.kv);
   const commandOptions = { ...ctx.options, downloadDir: settings.downloadDir, skipFfmpegStaticInstall: true };
-  const placeholder = process.platform === "win32" ? "default, audio=default, \"Microphone (Name)\"" : "default, hw:0,0, pulse, :0, ...";
+  const placeholder = process.platform === "win32" ? "default, Microphone (Name)" : "default, hw:0,0, pulse, :0, ...";
   const devices = listMicrophones(commandOptions);
   setDialog(ctx, "large", () =>
     ctx.api.ui.DialogSelect({
       title: "Voice microphone",
       current: settings.mic || "",
       options: [
-        { title: "System default", value: "", description: "Use the default input device." },
-        ...devices.map((device) => ({ title: device, value: device })),
+        { title: "System default", value: "", description: process.platform === "win32" ? "Try enumerated DirectShow audio devices in order." : "Use the default input device." },
+        ...devices.filter((device) => device !== "default").map((device) => ({ title: device, value: device })),
         { title: "Custom device", value: "__custom", description: "Enter ffmpeg/arecord device manually." },
       ],
-      onSelect: (option) => {
+      onSelect: async (option) => {
         if (option.value === "__custom") {
           showPrompt(ctx, {
             title: "Custom microphone device",
             placeholder,
             value: settings.mic,
-            onConfirm: (value) => {
-              writeSetting(ctx.api.kv, "mic", value.trim());
+            onConfirm: async (value) => {
+              await writeSetting(ctx.api.kv, "mic", value.trim());
               showSettings(ctx);
             },
           });
           return;
         }
 
-        writeSetting(ctx.api.kv, "mic", option.value);
+        await writeSetting(ctx.api.kv, "mic", option.value);
         showSettings(ctx);
       },
     }),
@@ -527,14 +531,14 @@ function showRecordingHotkeyPicker(ctx) {
       title: "Record key",
       current: presets.some((preset) => preset.value === settings.recordingHotkey) ? settings.recordingHotkey : "__custom",
       options: presets,
-      onSelect: (option) => {
+      onSelect: async (option) => {
         if (option.value === "__custom") {
           showPrompt(ctx, {
             title: "Custom recording key",
             placeholder: "alt+shift+r",
             value: settings.recordingHotkey,
-            onConfirm: (value) => {
-              writeSetting(ctx.api.kv, "recordingHotkey", value.trim());
+            onConfirm: async (value) => {
+              await writeSetting(ctx.api.kv, "recordingHotkey", value.trim());
               ctx.registerCommands();
               showRecordingSettings(ctx);
             },
@@ -542,7 +546,7 @@ function showRecordingHotkeyPicker(ctx) {
           return;
         }
 
-        writeSetting(ctx.api.kv, "recordingHotkey", option.value);
+        await writeSetting(ctx.api.kv, "recordingHotkey", option.value);
         ctx.registerCommands();
         showRecordingSettings(ctx);
       },
@@ -565,6 +569,7 @@ function showDiagnostics(ctx) {
     `Platform: ${process.platform}-${process.arch}`,
     `Recorder: ffmpeg=${ffmpeg ? "yes" : "no"}${ffmpeg ? ` (${ffmpeg})` : ""}, arecord=${arecord ? "yes" : "no"}, sox=${sox ? "yes" : "no"}`,
     `Recorder source: ${recorder.source}`,
+    `Last recorder log: ${ctx.runtime.recorderLog || "No recording attempted yet"}`,
     `Managed recorder dir: ${recorder.managedDir}`,
     `Managed recorder installed: ${recorder.managedInstalled ? "yes" : "no"}`,
     `Managed recorder version: ${recorder.manifest?.version || "missing"}`,
@@ -692,7 +697,7 @@ function showRecordingSettings(ctx) {
         { title: "Toggle recording", value: "toggle", description: "Press once to start and again to transcribe.", disabled: true },
         { title: "Hold to talk", value: "hold", description: "Unavailable until OpenCode provides key-release events.", disabled: true },
       ],
-      onSelect: (option) => {
+      onSelect: async (option) => {
         if (option.value === "key") showRecordingHotkeyPicker(ctx);
       },
     }),
@@ -714,12 +719,12 @@ function showTranscriptionSettings(ctx) {
         { title: "Auto-submit", value: "autoSubmit", description: settings.autoSubmit ? "enabled" : "disabled" },
         { title: "Submit key", value: "submitHotkey", description: settings.submitHotkey || "disabled" },
       ],
-      onSelect: (option) => {
+      onSelect: async (option) => {
         if (option.value === "model") showModelPicker(ctx, false);
         if (option.value === "download") downloadActiveModel(ctx);
         if (option.value === "language") showLanguagePicker(ctx);
         if (option.value === "autoSubmit") {
-          writeSetting(ctx.api.kv, "autoSubmit", !settings.autoSubmit);
+          await writeSetting(ctx.api.kv, "autoSubmit", !settings.autoSubmit);
           showTranscriptionSettings(ctx);
         }
         if (option.value === "submitHotkey") {
@@ -727,8 +732,8 @@ function showTranscriptionSettings(ctx) {
             title: "Submit recording key",
             placeholder: "leader r or empty to disable",
             value: settings.submitHotkey,
-            onConfirm: (value) => {
-              writeSetting(ctx.api.kv, "submitHotkey", value.trim());
+            onConfirm: async (value) => {
+              await writeSetting(ctx.api.kv, "submitHotkey", value.trim());
               ctx.registerCommands();
               showTranscriptionSettings(ctx);
             },
@@ -753,15 +758,15 @@ function showSystemSettings(ctx) {
         { title: "Diagnostics", value: "diagnostics", description: "Check recorder, runtimes, and model paths." },
         { title: "Run setup again", value: "firstRun", description: "Open the first-run model picker." },
       ],
-      onSelect: (option) => {
+      onSelect: async (option) => {
         if (option.value === "mic") showMicrophonePicker(ctx);
         if (option.value === "downloadDir") {
           showPrompt(ctx, {
             title: "Download directory",
             placeholder: "~/.cache/opencode-voice",
             value: settings.downloadDir,
-            onConfirm: (value) => {
-              writeSetting(ctx.api.kv, "downloadDir", value.trim());
+            onConfirm: async (value) => {
+              await writeSetting(ctx.api.kv, "downloadDir", value.trim());
               showSystemSettings(ctx);
             },
           });
@@ -786,7 +791,7 @@ function showSettings(ctx) {
         { title: "Transcription", value: "transcription", description: `${model.name} · ${settings.language === "auto" ? "auto language" : settings.language}` },
         { title: "Audio and system", value: "system", description: `${settings.mic || "default microphone"} · ${model.engine}` },
       ],
-      onSelect: (option) => {
+      onSelect: async (option) => {
         if (option.value === "recording") showRecordingSettings(ctx);
         if (option.value === "transcription") showTranscriptionSettings(ctx);
         if (option.value === "system") showSystemSettings(ctx);
@@ -818,11 +823,12 @@ async function stopAndTranscribe(ctx, submit) {
     await appendTranscription(ctx, text, submit || settings.autoSubmit);
     toast(ctx.api, submit || settings.autoSubmit ? "Transcribed and submitted" : "Transcribed", "success");
   } catch (error) {
-    toast(ctx.api, error instanceof Error ? error.message : String(error), "error");
+    showError(ctx, "Voice transcription failed", error);
   }
 }
 
 async function startVoice(ctx, submit = false, hold = false) {
+  if (ctx.starting) return;
   if (ctx.runtime.isTranscribing()) {
     toast(ctx.api, "Transcription is already running", "warning");
     return;
@@ -830,15 +836,26 @@ async function startVoice(ctx, submit = false, hold = false) {
 
   if (ctx.runtime.isRecording()) return;
 
+  const controller = new AbortController();
+  ctx.starting = controller;
+  try {
+    await prepareAndStartVoice(ctx, submit, hold, controller.signal);
+  } finally {
+    if (ctx.starting === controller) ctx.starting = null;
+  }
+}
+
+async function prepareAndStartVoice(ctx, submit, hold, signal) {
   const settings = readSettings(ctx.api.kv);
   const model = getModel(settings.model);
   if (!isModelDownloaded(model, ctx.options, settings)) {
     try {
       await ensureEngineReady(ctx, settings, model);
       await ensureDownloaded(ctx, model, settings);
+      if (signal.aborted) return;
       ctx.api.ui.dialog.clear();
     } catch (error) {
-      showError(ctx, "Voice setup failed", error);
+      if (!signal.aborted) showError(ctx, "Voice setup failed", error);
       return;
     }
   }
@@ -847,16 +864,18 @@ async function startVoice(ctx, submit = false, hold = false) {
     await ensureEngineReady(ctx, settings, model);
     await ensureRecorderReady(ctx, settings);
   } catch (error) {
-    showError(ctx, "Voice runtime setup failed", error);
+    if (!signal.aborted) showError(ctx, "Voice runtime setup failed", error);
     return;
   }
 
+  if (signal.aborted) return;
   try {
     ctx.runtime.pendingSubmit = submit || settings.autoSubmit;
     await ctx.runtime.start(settings);
+    if (signal.aborted) return;
     toast(ctx.api, hold ? `Recording. Release ${settings.recordingHotkey || "the recording key"} to stop.` : submit ? "Recording for submit. Run /voice-submit again to stop." : "Recording. Run /voice again to stop.");
   } catch (error) {
-    toast(ctx.api, error instanceof Error ? error.message : String(error), "error");
+    if (!signal.aborted) showError(ctx, "Recorder start failed", error);
   }
 }
 
@@ -881,6 +900,7 @@ async function toggleVoice(ctx, submit = false) {
 }
 
 function stopVoice(ctx) {
+  ctx.starting?.abort();
   ctx.runtime.cancel();
   toast(ctx.api, "Voice recording cancelled");
 }
@@ -959,38 +979,75 @@ function buildCommands(ctx) {
   ];
 }
 
-const plugin = {
-  id: PLUGIN_ID,
-  tui: async (api, options = {}) => {
-    const runtime = new VoiceRuntime(options || {});
-    const ctx = {
-      api,
-      options: options || {},
-      runtime,
-      disposeCommands: undefined,
-      registerCommands() {
-        if (ctx.disposeCommands) ctx.disposeCommands();
-        const settings = readSettings(api.kv);
-        ctx.disposeCommands = api.keymap.registerLayer({
-          priority: 100,
-          commands: buildCommands(ctx),
-          bindings: buildBindings(settings),
-        });
-      },
-    };
-
-    migrateSettings(api.kv);
-    ctx.registerCommands();
-    api.lifecycle.onDispose(() => {
+export async function setupVoice(api, options = {}, context) {
+  const runtime = new VoiceRuntime(options);
+  let disposed = false;
+  const ctx = {
+    api,
+    options,
+    runtime,
+    starting: null,
+    disposeCommands: undefined,
+    registerCommands() {
+      if (context) return; // V2 reads settings reactively in its keymap layer.
       if (ctx.disposeCommands) ctx.disposeCommands();
-      runtime.cancel();
-    });
+      ctx.disposeCommands = api.keymap.registerLayer({
+        priority: 100,
+        commands: buildCommands(ctx),
+        bindings: buildBindings(readSettings(api.kv)),
+      });
+    },
+  };
 
-    setTimeout(() => {
-      if (shouldShowStartupModelPicker(ctx)) showModelPicker(ctx, true);
-    }, 250);
+  await migrateSettings(api.kv);
+  if (context) {
+    context.keymap.layer(() => ({
+      mode: "global",
+      priority: 100,
+      commands: buildCommands(ctx).filter((command) => !command.hidden).map((command) => ({
+        id: command.name,
+        title: command.title,
+        description: command.desc,
+        group: command.category,
+        palette: true,
+        slash: { name: command.slashName, aliases: command.slashAliases },
+        bind: false,
+        run: command.run,
+      })),
+    }));
+    context.keymap.layer(() => ({
+      priority: 100,
+      commands: buildBindings(readSettings(api.kv)).map((binding) => ({
+        bind: binding.key,
+        title: binding.desc,
+        group: "Voice",
+        run: () => context.keymap.dispatch(binding.cmd),
+      })),
+    }));
+  } else {
+    ctx.registerCommands();
+  }
+
+  const timer = setTimeout(() => {
+    if (!disposed && shouldShowStartupModelPicker(ctx)) showModelPicker(ctx, true);
+  }, 250);
+  return () => {
+    disposed = true;
+    clearTimeout(timer);
+    ctx.starting?.abort();
+    ctx.disposeCommands?.();
+    api.dispose?.();
+    return runtime.cancel();
+  };
+}
+
+// Keep the V1 package entrypoint and accept existing V2 server configurations.
+// The server has no voice functionality; the actual V2 setup lives in ./tui.
+export default {
+  id: PLUGIN_ID,
+  setup() {},
+  async tui(api, options = {}) {
+    const cleanup = await setupVoice(api, options || {});
+    api.lifecycle.onDispose(cleanup);
   },
 };
-
-export default plugin;
-

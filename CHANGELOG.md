@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.4 - 2026-12-02
+
+- Support OpenCode 2 TUI plugins while retaining the V1 entrypoint (#7).
+- Honor explicit Windows microphone selection, wait for DirectShow audio, stop FFmpeg gracefully and repair unfinished WAV sizes (#5).
+- Keep full recorder diagnostics in per-recording logs and error dialogs (#2).
+- Add GigaAM v4 Q8_0, Parakeet Ultra, Parakeet Primeline, Orukeet and both Granite Speech 5 TurboCTC variants; update the native sidecar to a pinned 0.5.2 Zapformer port.
+
 ## 0.2.3 - 2026-08-17
 
 ### Fixed

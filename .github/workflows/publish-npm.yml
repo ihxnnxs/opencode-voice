@@ -24,5 +24,9 @@ jobs:
       - name: Verify package
         run: npm run check && npm pack --dry-run
 
+      - name: Verify updated sidecar registry is published
+        run: |
+          node --input-type=module -e 'import { loadEngineRegistry } from "./lib/engines.js"; const { registry } = await loadEngineRegistry({}, "transcribe-cpp"); const engine = registry.engines["transcribe-cpp"]; if (engine?.version !== "0.5.2-gigaam-v4" || !["linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "win32-x64"].every(platform => engine.assets?.[platform])) throw new Error("Publish the updated engine registry before npm")'
+
       - name: Publish
         run: npm publish

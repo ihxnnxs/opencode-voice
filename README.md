@@ -28,13 +28,15 @@
 
 ## Install
 
-One command through OpenCode:
+One command through OpenCode 2:
 
 ```bash
-opencode plugin @hxnnxs/opencode-voice
+opencode plugin add @hxnnxs/opencode-voice
 ```
 
-Restart OpenCode after installing. On first launch, choose a model. The plugin downloads its required local runtime and model weights automatically. Audio and transcription stay on your machine.
+For OpenCode 1.17.4–1.x, use `opencode plugin @hxnnxs/opencode-voice`. OpenCode 2 also supports adding the package to the `plugins` array in global `cli.json`. If migrating an older installation, move its plugin entry from `opencode.json(c)` or `tui.json` to `cli.json`.
+
+On first launch, choose a model. The plugin downloads its required local runtime and model weights automatically. Audio and transcription stay on your machine.
 
 Optional CLI installer. It runs the same OpenCode plugin install command and pre-downloads the managed engine:
 
@@ -100,7 +102,7 @@ Settings also let you select a microphone, language, model, download location, a
 
 ## Models
 
-The picker includes 19 `whisper.cpp` GGML choices and 68 ASR GGUF models from Handy's `transcribe.cpp` catalog. Pick one model at a time; only that model is downloaded.
+The picker includes 19 `whisper.cpp` GGML choices and 74 ASR GGUF models, including Handy's catalog and GigaAM v4. Pick one model at a time; only that model is downloaded.
 
 Useful `whisper.cpp` starting points:
 
@@ -120,10 +122,12 @@ The managed `transcribe-cpp` sidecar provides these Handy catalog families. Diar
 
 | Model | Size | Notes |
 | --- | --- | --- |
-| Parakeet, Nemotron, GigaAM | varies | English, multilingual, and Russian models |
+| Parakeet, Nemotron, GigaAM | varies | Includes Parakeet Ultra, Primeline, Orukeet and GigaAM v4 (Russian and English, 244 MiB) |
 | Moonshine | varies | English plus language-specific variants |
 | Canary, Cohere, SenseVoice, Fun-ASR | varies | multilingual and specialized recognizers |
 | Whisper, Breeze, Voxtral, Qwen, Granite | varies | general-purpose and language-specialized models |
+
+GigaAM v4 and the new Handy models require the updated native runtime. GigaAM v4 uses the experimental Zapformer port from [transcribe.cpp PR #285](https://github.com/handy-computer/transcribe.cpp/pull/285); builds must use the pinned revision in `sidecar/Cargo.toml`. The same runtime adds Granite Speech 5 TurboCTC and TurboCTC-NC.
 
 Model downloads support resume, retry, progress, and SHA256 verification. Sidecar catalog URLs are pinned to an upstream Hugging Face revision and their LFS SHA-256 digest, so a model cannot be activated until its expected artifact verifies.
 
@@ -139,7 +143,8 @@ npx @hxnnxs/opencode-voice doctor
 ```
 
 - `Engine not found in registry: transcribe-cpp`: the installed plugin expects a release registry that does not yet include the sidecar. Update the plugin after its matching Engine Release is published, or locally import a built sidecar with `opencode-voice engine import transcribe-cpp <path>`.
-- `Could not start recorder` on Windows: open `/voice-settings` and select the enumerated microphone rather than relying on the system default. The error includes the exact `ffmpeg` command and stderr for diagnosis.
+- `Could not start recorder` on Windows: select the actual microphone in `/voice-settings`; explicit devices never fall back to another microphone. Startup waits up to five seconds per device. Automatic selection tries enumerated DirectShow devices, not the unsupported `audio=default` alias.
+- Recorder diagnostics: each attempt writes the exact executable, arguments, stderr, startup timing and exit status to a `.log` file alongside recordings. Find its path in the error dialog, `/voice-settings` → Audio and system → Diagnostics, or `opencode-voice doctor` (default cache).
 - Hold-to-talk is unavailable: current OpenCode releases do not expose terminal key-release events to TUI plugins. Use the default `ctrl+r` toggle mode instead.
 
 ## Platform Status
@@ -155,13 +160,14 @@ npx @hxnnxs/opencode-voice doctor
 The package follows the public OpenCode TUI plugin shape used by community plugins.
 
 - npm package exports `./tui`
-- local development can point `tui.json` at an absolute path
-- published install uses `opencode plugin @hxnnxs/opencode-voice`
+- OpenCode 2 uses `cli.json`; OpenCode 1 uses `tui.json`
+- published install uses `opencode plugin add @hxnnxs/opencode-voice` on V2
 - runtime settings live in OpenCode TUI plugin storage
 
 Files:
 
-- `index.js` - TUI plugin entrypoint, commands, dialogs, keymap layer
+- `index.js` - shared TUI commands, dialogs and V1 entrypoint
+- `tui.js` - V2 TUI entrypoint and API adapter
 - `lib/models.js` - model registry, cache paths, default settings
 - `lib/download.js` - resumable model download and SHA256 verification
 - `lib/engine.js` - recorder selection, managed Windows recorder install, and runtime-routed transcription
@@ -195,9 +201,11 @@ Use the current checkout in OpenCode:
 ```bash
 git clone https://github.com/ihxnnxs/opencode-voice.git opencode-voice
 cd opencode-voice
+# OpenCode 1 only:
 opencode plugin "$(pwd)"
 ```
 
+For OpenCode 2, add the checkout's absolute directory to `plugins` in global `cli.json`.
 ## Project Status
 
 This is an independent OpenCode plugin. It is not built by the OpenCode team and is not affiliated with OpenCode.

@@ -11,7 +11,8 @@ path = "src/main.rs"
 
 [dependencies]
 hound = "3.5"
-transcribe-cpp = { version = "0.1.3", default-features = false }
+# GigaAM-v4 Zapformer support on top of transcribe.cpp 0.5.2 (upstream PR #285).
+transcribe-cpp = { git = "https://github.com/nikita-ashihmin/transcribe.cpp.git", rev = "f0b1e099fdbc6e0a748132a3e59e69099d0610e7", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-transcribe-cpp = { version = "0.1.3", default-features = false, features = ["metal"] }
+transcribe-cpp = { git = "https://github.com/nikita-ashihmin/transcribe.cpp.git", rev = "f0b1e099fdbc6e0a748132a3e59e69099d0610e7", default-features = false, features = ["metal"] }

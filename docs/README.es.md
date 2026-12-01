@@ -29,7 +29,7 @@
 Una sola orden mediante OpenCode:
 
 ```bash
-opencode plugin @hxnnxs/opencode-voice
+opencode plugin add @hxnnxs/opencode-voice
 ```
 
 Reinicia OpenCode después de instalar. En el primer inicio, el plugin descarga el managed `whisper.cpp` engine y el modelo elegido. El usuario no instala `whisper-cli` manualmente.
@@ -117,8 +117,8 @@ Modelos sidecar planeados:
 El paquete sigue la forma pública de plugin TUI que usan los plugins de la comunidad de OpenCode.
 
 - npm package exporta `./tui`
-- el desarrollo local puede apuntar `tui.json` a una ruta absoluta
-- la instalación publicada usa `opencode plugin @hxnnxs/opencode-voice`
+- el desarrollo local puede usar una ruta absoluta en `cli.json` (V2) o `tui.json` (V1)
+- la instalación usa `opencode plugin add @hxnnxs/opencode-voice` (V2) o `opencode plugin @hxnnxs/opencode-voice` (V1)
 - runtime settings viven en OpenCode TUI plugin storage
 
 Archivos:

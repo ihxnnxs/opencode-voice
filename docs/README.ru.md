@@ -26,13 +26,13 @@
 
 ### Установка
 
-Одна команда через OpenCode:
+Одна команда через OpenCode 2:
 
 ```bash
-opencode plugin @hxnnxs/opencode-voice
+opencode plugin add @hxnnxs/opencode-voice
 ```
 
-Перезапустите OpenCode после установки. При первом запуске плагин сам скачает managed `whisper.cpp` engine и выбранную модель. Пользователь не ставит `whisper-cli` руками.
+Для OpenCode 1 используйте `opencode plugin @hxnnxs/opencode-voice`. При переходе на V2 перенесите запись плагина в массив `plugins` файла `cli.json`. При первом запуске плагин сам скачает движок и модель.
 
 Опциональный CLI-установщик. Он запускает ту же установку через OpenCode и заранее скачивает managed engine:
 
@@ -101,7 +101,8 @@ Hold-to-talk отключен по умолчанию, потому что termi
 Запланированные sidecar-модели:
 
 - Parakeet V3
-- GigaAM v3
+- GigaAM v3 и GigaAM v4 (русский и английский, Q8_0)
+- Parakeet Ultra, Primeline, Orukeet, Granite Speech 5 TurboCTC и TurboCTC-NC
 - Moonshine V2 Small
 
 ### Статус платформ
@@ -117,8 +118,8 @@ Hold-to-talk отключен по умолчанию, потому что termi
 Пакет повторяет публичную форму OpenCode TUI-плагинов, которую используют community-плагины.
 
 - npm package экспортирует `./tui`
-- локальная разработка может указать абсолютный путь в `tui.json`
-- published install использует `opencode plugin @hxnnxs/opencode-voice`
+- локальная разработка: абсолютный путь в `cli.json` (V2) или `tui.json` (V1)
+- установка V2: `opencode plugin add @hxnnxs/opencode-voice`
 - runtime settings хранятся в OpenCode TUI plugin storage
 
 Файлы:
@@ -156,8 +157,11 @@ npm pack --dry-run
 ```bash
 git clone https://github.com/ihxnnxs/opencode-voice.git opencode-voice
 cd opencode-voice
+# Только OpenCode 1:
 opencode plugin "$(pwd)"
 ```
+
+Для OpenCode 2 добавьте абсолютный путь репозитория в `plugins` файла `cli.json`.
 
 ### Статус проекта
 

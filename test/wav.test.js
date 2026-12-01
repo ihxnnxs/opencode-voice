@@ -62,6 +62,32 @@ test("walks unknown and word-padded chunks before data", () => {
   });
 });
 
+test("repairs zero and undersized recording placeholders", () => {
+  const fmt = chunk("fmt ", Buffer.alloc(16));
+  const pcm = Buffer.alloc(32000, 0x2a);
+  for (const [riffSize, dataSize] of [[0, 0], [36, 0], [136, 8], [pcm.length + 36, 8]]) {
+    withTempFile(wav([fmt, chunk("data", pcm, dataSize)], riffSize), (file) => {
+      assert.equal(repairUnfinalizedWavHeader(file), true);
+      const repaired = fs.readFileSync(file);
+      assert.equal(repaired.readUInt32LE(4), repaired.length - 8);
+      assert.equal(repaired.readUInt32LE(40), pcm.length);
+      assert.deepEqual(repaired.subarray(44), pcm);
+    });
+  }
+});
+
+test("preserves valid chunks after audio data", () => {
+  const recording = wav([
+    chunk("fmt ", Buffer.alloc(16)),
+    chunk("data", Buffer.alloc(64, 0x19)),
+    chunk("LIST", Buffer.from("metadata")),
+  ]);
+  withTempFile(recording, (file) => {
+    assert.equal(repairUnfinalizedWavHeader(file), false);
+    assert.deepEqual(fs.readFileSync(file), recording);
+  });
+});
+
 test("does not rewrite a valid WAV with trailing bytes outside its RIFF form", () => {
   const fmt = chunk("fmt ", Buffer.alloc(16));
   const pcm = Buffer.alloc(64, 0x19);

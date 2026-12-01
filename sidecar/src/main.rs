@@ -11,7 +11,7 @@ struct Args {
 }
 
 fn usage() -> &'static str {
-    "Usage: opencode-voice-transcribe --model <model.gguf> --file <audio.wav> [--language <iso-code>]"
+    "Usage: opencode-voice-transcribe --model <model.gguf> --file <audio.wav> [--language <iso-code>]\nSupports GigaAM-v4"
 }
 
 fn parse_args() -> Result<Args, String> {
